@@ -3,79 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#1C1A4A">
+<meta name="theme-color" content="#E8E6EE">
 <title>הצבעה</title>
 <style>
   :root {
-    --good: #0097D2; --good-light: #91E3FB;
-    --bad: #DD3794;  --bad-light: #EE66A6;
+    --good: #2EAF5C; --good-light: #8FE3A2; --good-dark: #1D7F40;
+    --bad: #E03A3A;  --bad-light: #FF8A7A;  --bad-dark: #A82424;
     --ink: #1C1A4A;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; }
   body {
     font-family: "Assistant", "Heebo", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
-    background: #F3EFF8; color: var(--ink);
-    transition: background .45s ease;
-    user-select: none; overflow: hidden;
+    height: 100dvh; display: flex; flex-direction: column; align-items: center;
+    padding: max(18px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+    gap: 14px; background: radial-gradient(circle at 50% 35%, #F4F3F7, #D9D6E0); color: var(--ink);
+    transition: background .45s ease; user-select: none; overflow: hidden;
   }
-  body.good { background: radial-gradient(circle at 50% 40%, var(--good-light), var(--good)); color: #fff; }
-  body.bad  { background: radial-gradient(circle at 50% 40%, var(--bad-light), var(--bad)); color: #fff; }
+  body.good { background: radial-gradient(circle at 50% 35%, var(--good-light), var(--good) 60%, var(--good-dark)); color: #fff; }
+  body.bad  { background: radial-gradient(circle at 50% 35%, var(--bad-light), var(--bad) 60%, var(--bad-dark)); color: #fff; }
 
-  h1 { margin: 0; font-size: 26px; font-weight: 600; text-align: center; padding: 0 24px; }
-  #status { font-size: 20px; min-height: 28px; font-weight: 600; letter-spacing: .3px; }
+  h1 { margin: 0; font-size: clamp(22px, 6vw, 30px); font-weight: 700; text-align: center; }
+  #status { font-size: 20px; min-height: 26px; font-weight: 700; }
+  #hint, #count { font-size: 14px; opacity: .75; text-align: center; }
 
-  /* Physical rocker switch: a plate with a lever that tilts to the pressed half */
+  /* Wall plate: thick bezel with a recessed well that holds the rocker */
   .plate {
-    width: 190px; height: 300px; border-radius: 34px; padding: 18px;
-    background: linear-gradient(145deg, #ffffff, #e4e1ea);
-    box-shadow: 0 18px 40px rgba(28,26,74,.28), inset 0 2px 0 #fff, inset 0 -3px 6px rgba(0,0,0,.08);
-    perspective: 700px;
+    flex: 1; min-height: 0; width: min(84vw, 62dvh * .66, 420px); max-height: 640px;
+    border-radius: 44px; padding: 22px;
+    background: linear-gradient(150deg, #ffffff 0%, #ECEAF1 55%, #CFCBD8 100%);
+    box-shadow:
+      0 2px 0 #fff inset, 0 -4px 8px rgba(0,0,0,.10) inset,
+      0 1px 1px rgba(0,0,0,.08), 0 10px 18px rgba(28,26,74,.18), 0 34px 60px rgba(28,26,74,.32);
+    perspective: 900px;
   }
-  .rocker {
-    position: relative; width: 100%; height: 100%; border-radius: 22px;
-    background: linear-gradient(#f4f3f7, #d9d6e0);
-    box-shadow: inset 0 4px 10px rgba(0,0,0,.25);
+  .well {
+    position: relative; height: 100%; border-radius: 30px; padding: 10px;
+    background: linear-gradient(#BDB8C8, #E8E6EE);
+    box-shadow: inset 0 10px 18px rgba(0,0,0,.35), inset 0 -2px 3px rgba(255,255,255,.7);
   }
   .lever {
-    position: absolute; inset: 6px; border-radius: 18px; overflow: hidden;
-    display: flex; flex-direction: column;
-    transform-style: preserve-3d; transition: transform .18s cubic-bezier(.3,1.6,.5,1), box-shadow .18s;
-    box-shadow: 0 6px 12px rgba(0,0,0,.22);
+    position: relative; height: 100%; border-radius: 24px; overflow: hidden;
+    display: flex; flex-direction: column; transform-style: preserve-3d;
+    transition: transform .22s cubic-bezier(.3,1.7,.5,1), box-shadow .22s;
+    box-shadow: 0 10px 0 #9C97A8, 0 18px 24px rgba(0,0,0,.30);  /* side thickness */
   }
   .half {
-    flex: 1; border: 0; margin: 0; cursor: pointer; font: inherit;
-    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px;
-    font-size: 24px; font-weight: 700; color: #fff; transition: filter .2s, opacity .2s;
+    position: relative; flex: 1; border: 0; margin: 0; cursor: pointer; font: inherit; color: #fff;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px;
+    font-size: clamp(28px, 9vw, 42px); font-weight: 800; letter-spacing: .5px;
+    text-shadow: 0 2px 0 rgba(0,0,0,.18);
+    transition: filter .25s, box-shadow .25s;
   }
-  .half span { font-size: 38px; line-height: 1; }
-  .half.good { background: linear-gradient(#91E3FB, #0097D2); border-bottom: 1px solid rgba(0,0,0,.12); }
-  .half.bad  { background: linear-gradient(#DD3794, #EE66A6); border-top: 1px solid rgba(255,255,255,.25); }
-  /* tilted states: pressed half sinks back, other half rises */
-  .lever.good { transform: rotateX(14deg); box-shadow: 0 -2px 6px rgba(0,0,0,.15), 0 14px 18px rgba(0,0,0,.25); }
-  .lever.bad  { transform: rotateX(-14deg); box-shadow: 0 2px 6px rgba(0,0,0,.15), 0 -14px 18px rgba(0,0,0,.25); }
-  .lever.good .half.bad, .lever.bad .half.good { filter: saturate(.35) brightness(1.05); opacity: .75; }
-  .lever.flash { animation: flash .35s ease; }
-  @keyframes flash { 50% { filter: brightness(1.25); } }
+  .half span { font-size: clamp(44px, 15vw, 72px); line-height: 1; text-shadow: none; filter: drop-shadow(0 4px 4px rgba(0,0,0,.25)); }
+  /* glossy highlight on each half */
+  .half::after {
+    content: ""; position: absolute; inset: 8px 12px auto; height: 38%; border-radius: 16px;
+    background: linear-gradient(rgba(255,255,255,.45), rgba(255,255,255,0)); pointer-events: none;
+  }
+  .half.good { background: linear-gradient(170deg, var(--good-light), var(--good) 55%, var(--good-dark)); }
+  .half.bad  { background: linear-gradient(170deg, var(--bad-light), var(--bad) 55%, var(--bad-dark)); }
+  .divider { height: 6px; background: linear-gradient(#5E5970, #B8B3C4); box-shadow: 0 1px 0 rgba(255,255,255,.4); }
 
-  #hint { font-size: 15px; opacity: .7; text-align: center; padding: 0 30px; }
-  #count { font-size: 14px; opacity: .75; }
+  /* rocker tilt: the pressed half sinks into the wall, the other half pops out */
+  .lever.good { transform: rotateX(16deg); box-shadow: 0 -8px 0 #8E899B, 0 22px 30px rgba(0,0,0,.35); }
+  .lever.bad  { transform: rotateX(-16deg); box-shadow: 0 12px 0 #8E899B, 0 -6px 22px rgba(0,0,0,.30); }
+  .lever.good .half.good, .lever.bad .half.bad { box-shadow: inset 0 8px 22px rgba(0,0,0,.35); }
+  .lever.good .half.bad, .lever.bad .half.good { opacity: .55; filter: saturate(.8); }
+  .half:active { filter: brightness(.92); }
+  .lever.flash { animation: flash .35s ease; }
+  @keyframes flash { 50% { filter: brightness(1.2); } }
 </style>
 </head>
 <body>
   <h1 id="question">איך זה מרגיש לכם עכשיו?</h1>
   <div class="plate">
-    <div class="rocker">
+    <div class="well">
       <div class="lever" id="lever">
         <button class="half good" data-v="good" aria-label="טוב"><span>👍</span>טוב</button>
+        <div class="divider"></div>
         <button class="half bad" data-v="bad" aria-label="רע">רע<span>👎</span></button>
       </div>
     </div>
   </div>
   <div id="status"></div>
-  <div id="hint">אפשר ללחוץ שוב בכל רגע – כל לחיצה נספרת</div>
-  <div id="count"></div>
+  <div id="hint">כל לחיצה נספרת <span id="count"></span></div>
 
 <script>
   const params = new URLSearchParams(location.search);
@@ -91,7 +103,7 @@
   const statusEl = document.getElementById('status');
   const countEl = document.getElementById('count');
   let myVotes = Number(sessionStorage.getItem('myVotes:' + room) || 0);
-  const showCount = () => countEl.textContent = myVotes ? `הצבעת ${myVotes} פעמים` : '';
+  const showCount = () => countEl.textContent = myVotes ? `· הצבעת ${myVotes} פעמים` : '';
   showCount();
 
   async function vote(value) {

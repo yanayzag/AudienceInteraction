@@ -6,8 +6,8 @@
 <title>תוצאות הצבעה</title>
 <style>
   :root {
-    --good: #0097D2; --good-light: #91E3FB;
-    --bad: #DD3794; --bad-light: #EE66A6;
+    --good: #2EAF5C; --good-light: #8FE3A2;
+    --bad: #E03A3A; --bad-light: #FF8A7A;
     --ink: #1C1A4A; --purple: #392B76; --muted: #8A84A8; --line: #E5E7EB;
   }
   * { box-sizing: border-box; }
@@ -87,8 +87,9 @@ const state = {
   votes: [], view: params.get('view') || 'all',
   showMean: params.get('mean') !== '0', showVar: params.get('var') === '1', voterIdx: 0
 };
-const C = { good: '#0097D2', bad: '#DD3794', ink: '#1C1A4A', purple: '#392B76', muted: '#8A84A8', line: '#E5E7EB' };
-const PALETTE = ['#0097D2', '#DD3794', '#392B76', '#82C445', '#DA5FEF', '#EE66A6', '#91E3FB', '#714999', '#FD4192', '#1C1A4A'];
+const C = { good: '#2EAF5C', bad: '#E03A3A', ink: '#1C1A4A', purple: '#392B76', muted: '#8A84A8', line: '#E5E7EB' };
+// per-voter line colors: brand blues/purples/pinks, kept apart from the green/red used for good/bad
+const PALETTE = ['#0097D2', '#392B76', '#DA5FEF', '#EE66A6', '#714999', '#5BC8F0', '#B48CE0', '#1C1A4A'];
 const $ = (id) => document.getElementById(id);
 
 // ---- statistics ----
