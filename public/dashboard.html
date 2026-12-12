@@ -67,6 +67,7 @@
     <span id="voterNav"><button id="prevV">›</button><span id="voterLabel"></span><button id="nextV">‹</button></span>
     <button class="toggle on" id="tMean">ממוצע</button>
     <button class="toggle" id="tVar">שונות</button>
+    <button class="toggle" id="tPause" title="עצירת ציר הזמן">⏸ עצירה</button>
     <button class="toggle" id="tQr">QR</button>
     <button class="toggle" id="tReset" style="display:none">איפוס</button>
   </div>
@@ -85,7 +86,8 @@ if (params.get('admin') === '1') document.getElementById('tReset').style.display
 
 const state = {
   votes: [], view: params.get('view') || 'all',
-  showMean: params.get('mean') !== '0', showVar: params.get('var') === '1', voterIdx: 0
+  showMean: params.get('mean') !== '0', showVar: params.get('var') === '1', voterIdx: 0,
+  pausedAt: params.get('pause') === '1' ? Date.now() : null // when set, the chart is frozen at this moment
 };
 const C = { good: '#2EAF5C', bad: '#E03A3A', ink: '#1C1A4A', purple: '#392B76', muted: '#8A84A8', line: '#E5E7EB' };
 // per-voter line colors: brand blues/purples/pinks, kept apart from the green/red used for good/bad
@@ -102,22 +104,26 @@ function running(votes) {
   }
   return out;
 }
-function voters() {
+function voters(list = state.votes) {
   const order = []; const seen = new Set();
-  for (const v of state.votes) if (!seen.has(v.voter)) { seen.add(v.voter); order.push(v.voter); }
+  for (const v of list) if (!seen.has(v.voter)) { seen.add(v.voter); order.push(v.voter); }
   return order;
 }
 
 // ---- rendering ----
 function render() {
-  const vs = state.votes;
-  const ids = voters();
+  // While paused, show only votes up to the pause moment; new votes keep arriving in the background.
+  const vs = state.pausedAt ? state.votes.filter(v => v.t <= state.pausedAt) : state.votes;
+  const ids = voters(vs);
   const good = vs.filter(v => v.v === 1).length;
   $('sVoters').textContent = ids.length; $('sVotes').textContent = vs.length;
   $('sGood').textContent = good; $('sBad').textContent = vs.length - good;
   $('empty').style.display = vs.length ? 'none' : 'flex';
 
   document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === state.view));
+  const waiting = state.pausedAt ? state.votes.length - vs.length : 0;
+  $('tPause').classList.toggle('on', !!state.pausedAt);
+  $('tPause').textContent = state.pausedAt ? `▶ המשך${waiting ? ` · ${waiting} חדשות` : ''}` : '⏸ עצירה';
   $('tMean').classList.toggle('on', state.showMean); $('tVar').classList.toggle('on', state.showVar);
   $('voterNav').classList.toggle('show', state.view === 'voter');
   if (state.voterIdx >= ids.length) state.voterIdx = Math.max(0, ids.length - 1);
@@ -127,7 +133,7 @@ function render() {
   if (!W || !H) return;
   const pad = { l: 16, r: 54, t: 18, b: 30 };
   const t0 = vs.length ? vs[0].t : Date.now();
-  const t1 = Math.max(Date.now(), t0 + 10000);
+  const t1 = Math.max(state.pausedAt || Date.now(), t0 + 10000);
   const X = t => pad.l + (t - t0) / (t1 - t0) * (W - pad.l - pad.r); // time flows left→right
   const y = v => pad.t + (1 - (v + 1) / 2) * (H - pad.t - pad.b);
   let s = '';
@@ -185,7 +191,7 @@ function render() {
     s += `<path d="${smoothPath(pts)}" fill="none" stroke="${C.ink}" stroke-width="3.5" stroke-linecap="round"/>`;
     const m = stats[stats.length - 1].mean;
     s += `<circle cx="${X(t1)}" cy="${y(m)}" r="6" fill="${C.ink}"/>`;
-    s += `<text x="${X(t1) - 10}" y="${y(m) - 10}" fill="${C.ink}" font-size="15" font-weight="700" text-anchor="end">ממוצע ${m >= 0 ? '+' : ''}${m.toFixed(2)}</text>`;
+    s += `<text x="${X(t1) - 10}" y="${y(m) < pad.t + 24 ? y(m) + 22 : y(m) - 10}" fill="${C.ink}" font-size="15" font-weight="700" text-anchor="end">ממוצע ${m >= 0 ? '+' : ''}${m.toFixed(2)}</text>`;
   }
   svg.innerHTML = s;
 }
@@ -215,6 +221,10 @@ const fmt = sec => { sec = Math.round(sec); const m = Math.floor(sec / 60), s = 
 document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => { state.view = b.dataset.view; render(); });
 $('tMean').onclick = () => { state.showMean = !state.showMean; render(); };
 $('tVar').onclick = () => { state.showVar = !state.showVar; render(); };
+$('tPause').onclick = () => {
+  state.pausedAt = state.pausedAt ? null : Date.now();
+  render();
+};
 $('prevV').onclick = () => { state.voterIdx = Math.max(0, state.voterIdx - 1); render(); };
 $('nextV').onclick = () => { state.voterIdx = Math.min(voters().length - 1, state.voterIdx + 1); render(); };
 const voteUrl = `${location.origin}/?room=${encodeURIComponent(room)}`;
