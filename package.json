@@ -1,0 +1,25 @@
+{
+  "name": "audience-interaction",
+  "version": "1.0.0",
+  "description": "QR voting switch + live stats dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yanayzag/AudienceInteraction.git"
+  },
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/yanayzag/AudienceInteraction/issues"
+  },
+  "homepage": "https://github.com/yanayzag/AudienceInteraction#readme",
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

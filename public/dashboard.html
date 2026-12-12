@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תוצאות הצבעה</title>
+<style>
+  :root {
+    --good: #0097D2; --good-light: #91E3FB;
+    --bad: #DD3794; --bad-light: #EE66A6;
+    --ink: #1C1A4A; --purple: #392B76; --muted: #8A84A8; --line: #E5E7EB;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Assistant", "Heebo", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    color: var(--ink); background: #fff;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  body.transparent { background: transparent; }
+  header { display: flex; align-items: center; gap: 18px; padding: 12px 18px 4px; flex-wrap: wrap; }
+  .stat { display: flex; align-items: baseline; gap: 6px; }
+  .stat b { font-size: 28px; font-weight: 700; }
+  .stat small { font-size: 14px; color: var(--muted); }
+  .stat.good b { color: var(--good); } .stat.bad b { color: var(--bad); }
+  .spacer { flex: 1; }
+  .controls { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .seg { display: inline-flex; background: #F3EFF8; border-radius: 999px; padding: 3px; }
+  button {
+    font: inherit; font-size: 14px; border: 0; cursor: pointer; border-radius: 999px;
+    padding: 6px 14px; background: transparent; color: var(--purple);
+  }
+  .seg button.on { background: var(--purple); color: #fff; }
+  .toggle { background: #F3EFF8; }
+  .toggle.on { background: var(--ink); color: #fff; }
+  #voterNav { display: none; align-items: center; gap: 2px; font-size: 14px; }
+  #voterNav.show { display: inline-flex; }
+  #voterNav button { padding: 6px 10px; }
+  #chartWrap { flex: 1; min-height: 0; position: relative; padding: 0 8px 8px; }
+  svg { width: 100%; height: 100%; display: block; direction: ltr; }
+  #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 20px; pointer-events: none; }
+  #varBadge { display: none; font-size: 14px; color: var(--purple); background: #F3EFF8; border-radius: 999px; padding: 4px 12px; }
+  #varBadge.show { display: inline-block; }
+  #qr {
+    position: fixed; inset: 0; background: rgba(28,26,74,.85); display: none;
+    align-items: center; justify-content: center; flex-direction: column; gap: 16px; color: #fff; font-size: 22px; z-index: 5;
+  }
+  #qr.show { display: flex; }
+  #qr img { width: min(60vh, 70vw); background: #fff; border-radius: 16px; padding: 12px; }
+  #qr .url { font-size: 15px; opacity: .8; direction: ltr; }
+</style>
+</head>
+<body>
+<header>
+  <div class="stat"><b id="sVoters">0</b><small>מצביעים</small></div>
+  <div class="stat"><b id="sVotes">0</b><small>הצבעות</small></div>
+  <div class="stat good"><b id="sGood">0</b><small>טוב</small></div>
+  <div class="stat bad"><b id="sBad">0</b><small>רע</small></div>
+  <span id="varBadge"></span>
+  <div class="spacer"></div>
+  <div class="controls">
+    <div class="seg" id="viewSeg">
+      <button data-view="all" class="on">גרף אחד</button>
+      <button data-view="overlay">כל הגרפים</button>
+      <button data-view="voter">לפי מצביע</button>
+    </div>
+    <span id="voterNav"><button id="prevV">›</button><span id="voterLabel"></span><button id="nextV">‹</button></span>
+    <button class="toggle on" id="tMean">ממוצע</button>
+    <button class="toggle" id="tVar">שונות</button>
+    <button class="toggle" id="tQr">QR</button>
+    <button class="toggle" id="tReset" style="display:none">איפוס</button>
+  </div>
+</header>
+<div id="chartWrap">
+  <svg id="chart"></svg>
+  <div id="empty">ממתינים להצבעות… סרקו את ה-QR כדי להצביע</div>
+</div>
+<div id="qr"><div>סרקו כדי להצביע</div><img id="qrImg" alt="QR"><div class="url" id="qrUrl"></div></div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const room = params.get('room') || 'main';
+if (params.get('bg') === 'transparent') document.body.classList.add('transparent');
+if (params.get('admin') === '1') document.getElementById('tReset').style.display = '';
+
+const state = {
+  votes: [], view: params.get('view') || 'all',
+  showMean: params.get('mean') !== '0', showVar: params.get('var') === '1', voterIdx: 0
+};
+const C = { good: '#0097D2', bad: '#DD3794', ink: '#1C1A4A', purple: '#392B76', muted: '#8A84A8', line: '#E5E7EB' };
+const PALETTE = ['#0097D2', '#DD3794', '#392B76', '#82C445', '#DA5FEF', '#EE66A6', '#91E3FB', '#714999', '#FD4192', '#1C1A4A'];
+const $ = (id) => document.getElementById(id);
+
+// ---- statistics ----
+// Running mean and variance (Welford) over a sequence of votes in time order.
+function running(votes) {
+  let n = 0, mean = 0, m2 = 0; const out = [];
+  for (const v of votes) {
+    n++; const d = v.v - mean; mean += d / n; m2 += d * (v.v - mean);
+    out.push({ t: v.t, mean, variance: n > 1 ? m2 / n : 0 });
+  }
+  return out;
+}
+function voters() {
+  const order = []; const seen = new Set();
+  for (const v of state.votes) if (!seen.has(v.voter)) { seen.add(v.voter); order.push(v.voter); }
+  return order;
+}
+
+// ---- rendering ----
+function render() {
+  const vs = state.votes;
+  const ids = voters();
+  const good = vs.filter(v => v.v === 1).length;
+  $('sVoters').textContent = ids.length; $('sVotes').textContent = vs.length;
+  $('sGood').textContent = good; $('sBad').textContent = vs.length - good;
+  $('empty').style.display = vs.length ? 'none' : 'flex';
+
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === state.view));
+  $('tMean').classList.toggle('on', state.showMean); $('tVar').classList.toggle('on', state.showVar);
+  $('voterNav').classList.toggle('show', state.view === 'voter');
+  if (state.voterIdx >= ids.length) state.voterIdx = Math.max(0, ids.length - 1);
+  $('voterLabel').textContent = ids.length ? `מצביע ${state.voterIdx + 1} / ${ids.length}` : '—';
+
+  const svg = $('chart'); const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !H) return;
+  const pad = { l: 16, r: 54, t: 18, b: 30 };
+  const t0 = vs.length ? vs[0].t : Date.now();
+  const t1 = Math.max(Date.now(), t0 + 10000);
+  const X = t => pad.l + (t - t0) / (t1 - t0) * (W - pad.l - pad.r); // time flows left→right
+  const y = v => pad.t + (1 - (v + 1) / 2) * (H - pad.t - pad.b);
+  let s = '';
+
+  // grid + axis labels
+  [[1, 'טוב', C.good], [0, '0', C.muted], [-1, 'רע', C.bad]].forEach(([v, lab, col]) => {
+    s += `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="${C.line}" ${v === 0 ? 'stroke-dasharray="4 4"' : ''}/>`;
+    s += `<text x="${W - pad.r + 8}" y="${y(v) + 5}" fill="${col}" font-size="14" font-weight="600" text-anchor="start">${lab}</text>`;
+  });
+  const span = (t1 - t0) / 1000; const step = niceStep(span / 6);
+  for (let sec = 0; sec <= span; sec += step) {
+    const xx = X(t0 + sec * 1000);
+    s += `<text x="${xx}" y="${H - 8}" fill="${C.muted}" font-size="12" text-anchor="middle">${fmt(sec)}</text>`;
+  }
+
+  // series to show
+  let subset = vs, lines = [];
+  if (state.view === 'overlay') {
+    lines = ids.map((id, i) => ({ votes: vs.filter(v => v.voter === id), color: PALETTE[i % PALETTE.length], off: offset(i, ids.length) }));
+  } else if (state.view === 'voter' && ids.length) {
+    const id = ids[state.voterIdx];
+    subset = vs.filter(v => v.voter === id);
+    lines = [{ votes: subset, color: C.purple, off: 0, dots: true, width: 3 }];
+  }
+
+  const stats = running(subset);
+  // variance band (mean ± standard deviation)
+  if (state.showVar && stats.length) {
+    const up = stats.map(p => [X(p.t), y(Math.min(1, p.mean + Math.sqrt(p.variance)))]);
+    const dn = stats.map(p => [X(p.t), y(Math.max(-1, p.mean - Math.sqrt(p.variance)))]);
+    const last = stats[stats.length - 1];
+    up.push([X(t1), up[up.length - 1][1]]); dn.push([X(t1), dn[dn.length - 1][1]]);
+    s += `<path d="${stepPath(up)} L${dn.slice().reverse().map(p => p.join(',')).join(' L')} Z" fill="${C.purple}" opacity=".09"/>`;
+    $('varBadge').textContent = `שונות ${last.variance.toFixed(2)} · ס״ת ${Math.sqrt(last.variance).toFixed(2)}`;
+  }
+  $('varBadge').classList.toggle('show', state.showVar && stats.length > 0);
+
+  // per-voter step lines
+  for (const L of lines) {
+    if (!L.votes.length) continue;
+    const pts = L.votes.map(v => [X(v.t), y(v.v * (1 - Math.abs(L.off)) + L.off)]);
+    pts.push([X(t1), pts[pts.length - 1][1]]);
+    s += `<path d="${stepPath(pts)}" fill="none" stroke="${L.color}" stroke-width="${L.width || 2}" opacity="${L.dots ? 1 : .7}" stroke-linejoin="round"/>`;
+    if (L.dots) L.votes.forEach(v => s += dot(X(v.t), y(v.v), v.v === 1 ? C.good : C.bad, 6));
+  }
+
+  // single combined graph: every vote as a dot
+  if (state.view === 'all') {
+    vs.forEach((v, i) => s += dot(X(v.t), y(v.v) + v.v * Math.abs(jitter(i)) * 0.06 * (H - pad.t - pad.b), v.v === 1 ? C.good : C.bad, 5, .75));
+  }
+
+  // trend line: running mean of all counted votes
+  if (state.showMean && stats.length) {
+    const pts = stats.map(p => [X(p.t), y(p.mean)]); pts.push([X(t1), pts[pts.length - 1][1]]);
+    s += `<path d="${smoothPath(pts)}" fill="none" stroke="${C.ink}" stroke-width="3.5" stroke-linecap="round"/>`;
+    const m = stats[stats.length - 1].mean;
+    s += `<circle cx="${X(t1)}" cy="${y(m)}" r="6" fill="${C.ink}"/>`;
+    s += `<text x="${X(t1) - 10}" y="${y(m) - 10}" fill="${C.ink}" font-size="15" font-weight="700" text-anchor="end">ממוצע ${m >= 0 ? '+' : ''}${m.toFixed(2)}</text>`;
+  }
+  svg.innerHTML = s;
+}
+
+const dot = (cx, cy, fill, r, op = 1) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" opacity="${op}" stroke="#fff" stroke-width="1.5"/>`;
+const jitter = i => ((Math.sin(i * 12.9898) * 43758.5453) % 1);
+const offset = (i, n) => n <= 1 ? 0 : ((i / (n - 1)) - .5) * 0.16; // keep overlapping lines distinguishable
+function stepPath(pts) {
+  return pts.map((p, i) => i ? `H${p[0]} V${p[1]}` : `M${p[0]},${p[1]}`).join(' ');
+}
+function smoothPath(pts) {
+  if (pts.length < 3) return 'M' + pts.map(p => p.join(',')).join(' L');
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; const mx = (x0 + x1) / 2;
+    d += ` C${mx},${y0} ${mx},${y1} ${x1},${y1}`;
+  }
+  return d;
+}
+function niceStep(raw) {
+  for (const s of [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]) if (s >= raw) return s;
+  return 7200;
+}
+const fmt = sec => { sec = Math.round(sec); const m = Math.floor(sec / 60), s = sec % 60; return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`; };
+
+// ---- controls ----
+document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => { state.view = b.dataset.view; render(); });
+$('tMean').onclick = () => { state.showMean = !state.showMean; render(); };
+$('tVar').onclick = () => { state.showVar = !state.showVar; render(); };
+$('prevV').onclick = () => { state.voterIdx = Math.max(0, state.voterIdx - 1); render(); };
+$('nextV').onclick = () => { state.voterIdx = Math.min(voters().length - 1, state.voterIdx + 1); render(); };
+const voteUrl = `${location.origin}/?room=${encodeURIComponent(room)}`;
+$('qrImg').src = `/api/qr.svg?url=${encodeURIComponent(voteUrl)}`; $('qrUrl').textContent = voteUrl;
+$('tQr').onclick = () => $('qr').classList.toggle('show');
+$('qr').onclick = () => $('qr').classList.remove('show');
+$('tReset').onclick = async () => {
+  if (!confirm('למחוק את כל ההצבעות בחדר הזה?')) return;
+  const key = prompt('מפתח מנהל (השאירו ריק אם לא הוגדר)') || '';
+  const r = await fetch('/api/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room, key }) });
+  if (!r.ok) alert('האיפוס נכשל');
+};
+if (params.get('qr') === '1') $('qr').classList.add('show');
+
+// ---- live data ----
+const es = new EventSource(`/api/stream?room=${encodeURIComponent(room)}`);
+es.addEventListener('init', e => { state.votes = JSON.parse(e.data); render(); });
+es.addEventListener('vote', e => { state.votes.push(JSON.parse(e.data)); render(); });
+window.addEventListener('resize', render);
+setInterval(render, 1000); // keep the time axis moving
+</script>
+</body>
+</html>

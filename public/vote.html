@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1C1A4A">
+<title>הצבעה</title>
+<style>
+  :root {
+    --good: #0097D2; --good-light: #91E3FB;
+    --bad: #DD3794;  --bad-light: #EE66A6;
+    --ink: #1C1A4A;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Assistant", "Heebo", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+    background: #F3EFF8; color: var(--ink);
+    transition: background .45s ease;
+    user-select: none; overflow: hidden;
+  }
+  body.good { background: radial-gradient(circle at 50% 40%, var(--good-light), var(--good)); color: #fff; }
+  body.bad  { background: radial-gradient(circle at 50% 40%, var(--bad-light), var(--bad)); color: #fff; }
+
+  h1 { margin: 0; font-size: 26px; font-weight: 600; text-align: center; padding: 0 24px; }
+  #status { font-size: 20px; min-height: 28px; font-weight: 600; letter-spacing: .3px; }
+
+  /* Physical rocker switch: a plate with a lever that tilts to the pressed half */
+  .plate {
+    width: 190px; height: 300px; border-radius: 34px; padding: 18px;
+    background: linear-gradient(145deg, #ffffff, #e4e1ea);
+    box-shadow: 0 18px 40px rgba(28,26,74,.28), inset 0 2px 0 #fff, inset 0 -3px 6px rgba(0,0,0,.08);
+    perspective: 700px;
+  }
+  .rocker {
+    position: relative; width: 100%; height: 100%; border-radius: 22px;
+    background: linear-gradient(#f4f3f7, #d9d6e0);
+    box-shadow: inset 0 4px 10px rgba(0,0,0,.25);
+  }
+  .lever {
+    position: absolute; inset: 6px; border-radius: 18px; overflow: hidden;
+    display: flex; flex-direction: column;
+    transform-style: preserve-3d; transition: transform .18s cubic-bezier(.3,1.6,.5,1), box-shadow .18s;
+    box-shadow: 0 6px 12px rgba(0,0,0,.22);
+  }
+  .half {
+    flex: 1; border: 0; margin: 0; cursor: pointer; font: inherit;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 4px;
+    font-size: 24px; font-weight: 700; color: #fff; transition: filter .2s, opacity .2s;
+  }
+  .half span { font-size: 38px; line-height: 1; }
+  .half.good { background: linear-gradient(#91E3FB, #0097D2); border-bottom: 1px solid rgba(0,0,0,.12); }
+  .half.bad  { background: linear-gradient(#DD3794, #EE66A6); border-top: 1px solid rgba(255,255,255,.25); }
+  /* tilted states: pressed half sinks back, other half rises */
+  .lever.good { transform: rotateX(14deg); box-shadow: 0 -2px 6px rgba(0,0,0,.15), 0 14px 18px rgba(0,0,0,.25); }
+  .lever.bad  { transform: rotateX(-14deg); box-shadow: 0 2px 6px rgba(0,0,0,.15), 0 -14px 18px rgba(0,0,0,.25); }
+  .lever.good .half.bad, .lever.bad .half.good { filter: saturate(.35) brightness(1.05); opacity: .75; }
+  .lever.flash { animation: flash .35s ease; }
+  @keyframes flash { 50% { filter: brightness(1.25); } }
+
+  #hint { font-size: 15px; opacity: .7; text-align: center; padding: 0 30px; }
+  #count { font-size: 14px; opacity: .75; }
+</style>
+</head>
+<body>
+  <h1 id="question">איך זה מרגיש לכם עכשיו?</h1>
+  <div class="plate">
+    <div class="rocker">
+      <div class="lever" id="lever">
+        <button class="half good" data-v="good" aria-label="טוב"><span>👍</span>טוב</button>
+        <button class="half bad" data-v="bad" aria-label="רע">רע<span>👎</span></button>
+      </div>
+    </div>
+  </div>
+  <div id="status"></div>
+  <div id="hint">אפשר ללחוץ שוב בכל רגע – כל לחיצה נספרת</div>
+  <div id="count"></div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const room = params.get('room') || 'main';
+  if (params.get('q')) document.getElementById('question').textContent = params.get('q');
+
+  let voter = localStorage.getItem('voterId');
+  if (!voter) {
+    voter = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now());
+    localStorage.setItem('voterId', voter);
+  }
+  const lever = document.getElementById('lever');
+  const statusEl = document.getElementById('status');
+  const countEl = document.getElementById('count');
+  let myVotes = Number(sessionStorage.getItem('myVotes:' + room) || 0);
+  const showCount = () => countEl.textContent = myVotes ? `הצבעת ${myVotes} פעמים` : '';
+  showCount();
+
+  async function vote(value) {
+    lever.className = 'lever ' + value;
+    document.body.className = value;
+    void lever.offsetWidth; lever.classList.add('flash');
+    if (navigator.vibrate) navigator.vibrate(30);
+    try {
+      const r = await fetch('/api/vote', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room, voter, value })
+      });
+      if (r.ok) {
+        myVotes++; sessionStorage.setItem('myVotes:' + room, myVotes); showCount();
+        statusEl.textContent = value === 'good' ? '✓ נקלט: טוב' : '✓ נקלט: רע';
+      } else if (r.status === 429) {
+        statusEl.textContent = 'רגע… לאט יותר 🙂';
+      } else statusEl.textContent = 'שגיאה, נסו שוב';
+    } catch { statusEl.textContent = 'אין חיבור, נסו שוב'; }
+  }
+  document.querySelectorAll('.half').forEach(b => b.addEventListener('click', () => vote(b.dataset.v)));
+</script>
+</body>
+</html>
